@@ -13,9 +13,21 @@ const initialData = {
 // Global State
 let data = JSON.parse(localStorage.getItem('corresponsalData')) || JSON.parse(JSON.stringify(initialData));
 
-// Integrity check for TuLlave platform if it doesn't exist in saved data
-if (data.platforms && !data.platforms.find(p => p.name === 'TuLlave')) {
-    data.platforms.push({ id: 4, name: 'TuLlave', balance: 0 });
+// Integrity checks for saved data
+if (data.platforms) {
+    // Rename old "Punto de Pago" to "Platika"
+    const platika = data.platforms.find(p => p.id === 2 || p.name === 'Punto de Pago');
+    if (platika) {
+        platika.name = 'Platika';
+        if (!platika.id) platika.id = 2; // Ensure ID exists
+    } else if (!data.platforms.find(p => p.id === 2)) {
+        data.platforms.push({ id: 2, name: 'Platika', balance: 0 });
+    }
+
+    // Ensure TuLlave exists
+    if (!data.platforms.find(p => p.id === 4 || p.name === 'TuLlave')) {
+        data.platforms.push({ id: 4, name: 'TuLlave', balance: 0 });
+    }
 }
 let isBatchEditing = false; // Persistent state for "Save All" mode
 let editingTransactionId = null; // Track if we are editing a transaction
@@ -351,6 +363,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const platform = data.platforms.find(p => p.id === pId);
 
+            // APPLY NEW MATH
             if (type === 'retiro') {
                 if (platform) platform.balance += amountVal;
                 data.cashBase -= amountVal;
@@ -358,9 +371,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (platform) platform.balance -= amountVal;
                 data.cashBase += amountVal;
             } else if (type === 'compra_tullave') {
+                const tuLlave = data.platforms.find(p => p.id === 4 || p.name === 'TuLlave');
+                if (tuLlave && pId === tuLlave.id) {
+                    return alert("La plataforma de origen no puede ser la misma de destino (TuLlave). Seleccione Platika o PTM.");
+                }
                 // Platika (Selected) - , TuLlave +
                 if (platform) platform.balance -= amountVal;
-                const tuLlave = data.platforms.find(p => p.id === 4 || p.name === 'TuLlave');
                 if (tuLlave) tuLlave.balance += amountVal;
             } else if (type === 'base_ingreso') {
                 data.cashBase += amountVal;
@@ -368,7 +384,15 @@ document.addEventListener('DOMContentLoaded', () => {
                 data.cashBase -= amountVal;
             }
 
-            data.transactions.push({ id: editingTransactionId || Date.now(), date: Date.now(), type, platformId: pId, amount: amountVal, text: desc });
+            // Record transaction
+            data.transactions.push({
+                id: editingTransactionId || Date.now(),
+                date: Date.now(),
+                type,
+                platformId: pId,
+                amount: amountVal,
+                text: desc
+            });
 
             // Reset editing state
             editingTransactionId = null;
